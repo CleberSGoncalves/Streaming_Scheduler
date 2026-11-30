@@ -3944,7 +3944,7 @@ def canonical_team_name(t):
         (r"\b(corinthians paulista|corinthians sp|corinthians|sccp|timao)\b", "Corinthians"),
         (r"\b(sao paulo fc|sao paulo sp|sao paulo|spfc|tricolor paulista)\b", "São Paulo"),
         (r"\b(se palmeiras|palmeiras sp|palmeiras|verdao|alviverde)\b", "Palmeiras"),
-        (r"\b(flamengo rj|cr flamengo|flamengo|mengao|fla|mengo)\b", "Flamengo"),
+        (r"\b(flamengo rj|cr flamengo|flamengo|mengao|fla|mengo|flamen o|flameno)\b", "Flamengo"),
         (r"\b(fluminense rj|fluminense fc|fluminense|flu|tricolor carioca|tricolor das laranjeiras)\b", "Fluminense"),
         (r"\b(santos fc|santos sp|santos|peixe)\b", "Santos"),
         (r"\b(botafogo de ribeirao preto|botafogo sp)\b", "Botafogo-SP"),
@@ -4116,7 +4116,7 @@ def get_latest_cbf_url(comp_type):
                 
     # Fallback para URLs atualizadas se a busca falhar ou der erro
     fallbacks = {
-        "BSA": "https://stcbfsiteprdimgbrs.blob.core.windows.net/img-site/cdn/Tabela_Detalhada_BSA_2026_05_10_cd1e0860b2.pdf",
+        "BSA": "https://stcbfsiteprdimgbrs.blob.core.windows.net/img-site/cdn/Tabela_Detalhada_BSA_2026_30_11_7c33cba441.pdf",
         "CDB": "https://stcbfsiteprdimgbrs.blob.core.windows.net/img-site/cdn/Tabela_Detalhada_Copa_do_Brasil_2026_07_10_0c40ca55b3.pdf"
     }
     logging.info(f"[CBF] Usando fallback para {comp_type}: {fallbacks.get(comp_type)}")
@@ -4140,11 +4140,12 @@ def get_cbf_rights_index(force_reload=False):
     index = {'brasileirao': {}, 'copa_do_brasil': {}}
 
     # 1. Brasileirão Série A
-    bsa_files = ['temp_Brasileirão_Série_A.pdf', 'latest_bsa.pdf']
+    bsa_files = ['latest_bsa_new.pdf', 'temp_Brasileirão_Série_A.pdf', 'latest_bsa.pdf']
     for fn in bsa_files:
-        if os.path.exists(fn):
+        fn_path = get_app_path(fn)
+        if os.path.exists(fn_path):
             try:
-                doc = pdfium.PdfDocument(fn)
+                doc = pdfium.PdfDocument(fn_path)
                 full_text = ''
                 for i in range(len(doc)):
                     page = doc.get_page(i)
@@ -4178,17 +4179,18 @@ def get_cbf_rights_index(force_reload=False):
                         if p_t and p_t != ('',):
                             index['brasileirao'][p_t] = cols
                 if index['brasileirao']:
-                    logging.info(f"[CBF Index] {len(index['brasileirao'])} jogos do Brasileirão indexados de {fn}.")
+                    logging.info(f"[CBF Index] {len(index['brasileirao'])} jogos do Brasileirão indexados de {fn_path}.")
                     break
             except Exception as e:
-                logging.warning(f"[CBF Index] Erro ao ler PDF {fn}: {e}")
+                logging.warning(f"[CBF Index] Erro ao ler PDF {fn_path}: {e}")
 
     # 2. Copa do Brasil
-    cdb_files = ['temp_Copa_do_Brasil.pdf', 'latest_cdb.pdf']
+    cdb_files = ['latest_cdb_new.pdf', 'temp_Copa_do_Brasil.pdf', 'latest_cdb.pdf']
     for fn in cdb_files:
-        if os.path.exists(fn):
+        fn_path = get_app_path(fn)
+        if os.path.exists(fn_path):
             try:
-                doc = pdfium.PdfDocument(fn)
+                doc = pdfium.PdfDocument(fn_path)
                 full_text = ''
                 for i in range(len(doc)):
                     page = doc.get_page(i)
@@ -4222,10 +4224,10 @@ def get_cbf_rights_index(force_reload=False):
                         if p_t and p_t != ('',):
                             index['copa_do_brasil'][p_t] = cols
                 if index['copa_do_brasil']:
-                    logging.info(f"[CBF Index] {len(index['copa_do_brasil'])} jogos da Copa do Brasil indexados de {fn}.")
+                    logging.info(f"[CBF Index] {len(index['copa_do_brasil'])} jogos da Copa do Brasil indexados de {fn_path}.")
                     break
             except Exception as e:
-                logging.warning(f"[CBF Index] Erro ao ler PDF {fn}: {e}")
+                logging.warning(f"[CBF Index] Erro ao ler PDF {fn_path}: {e}")
 
     _CBF_RIGHTS_CACHE = index
     return index
@@ -4270,7 +4272,16 @@ def is_cbf_broadcast_authorized(camp_name: str, match_name: str, platform_name: 
             elif 'caze' in p_lower or 'cazé' in p_lower or 'youtube' in p_lower:
                 return '5' in cols
             return True
-        return True
+        else:
+            # Jogo do Brasileirão não cadastrado como futuro no index da CBF
+            # (Ex: Santos x Corinthians já foi jogado ou não existe na tabela futura)
+            if 'prime' in p_lower or 'amazon' in p_lower:
+                logging.info(f"[CBF Auth] Jogo '{match_name}' ({p_tuple}) não consta com direitos do Prime (Coluna 4) na tabela da CBF. Descartando.")
+                return False
+            elif 'caze' in p_lower or 'cazé' in p_lower:
+                logging.info(f"[CBF Auth] Jogo '{match_name}' ({p_tuple}) não consta com direitos da Cazé TV (Coluna 5) na tabela da CBF. Descartando.")
+                return False
+            return False
 
     if is_cdb:
         cols = idx['copa_do_brasil'].get(p_tuple)
@@ -4278,7 +4289,11 @@ def is_cbf_broadcast_authorized(camp_name: str, match_name: str, platform_name: 
             if 'prime' in p_lower or 'amazon' in p_lower:
                 return '3' in cols
             return True
-        return True
+        else:
+            if 'prime' in p_lower or 'amazon' in p_lower:
+                logging.info(f"[CBF Auth] Jogo '{match_name}' ({p_tuple}) não consta com direitos do Prime (Coluna 3) na Copa do Brasil da CBF. Descartando.")
+                return False
+            return False
 
     return True
 
@@ -4326,6 +4341,20 @@ def run_eventos_cbf():
                 pdf_path = f"temp_{camp_info['nome'].replace(' ', '_')}.pdf"
                 with open(pdf_path, "wb") as f:
                     f.write(resp.content)
+                
+                # Salva também como latest_bsa.pdf / latest_cdb.pdf para indexador
+                if "Série A" in camp_info['nome'] or "Serie A" in camp_info['nome']:
+                    try:
+                        with open(get_app_path("latest_bsa.pdf"), "wb") as f_l:
+                            f_l.write(resp.content)
+                    except Exception:
+                        pass
+                elif "Copa do Brasil" in camp_info['nome']:
+                    try:
+                        with open(get_app_path("latest_cdb.pdf"), "wb") as f_l:
+                            f_l.write(resp.content)
+                    except Exception:
+                        pass
                 
                 # Parsing do PDF usando o parser já validado
                 extracted = parse_cbf_pdf(pdf_path, camp_info['nome'])
@@ -4507,14 +4536,6 @@ def parse_cbf_pdf(pdf_path, nome_original):
         logging.info(f"Processando PDF CBF: {pdf_path}")
         import pypdfium2 as pdfium
         doc = pdfium.PdfDocument(pdf_path)
-        full_text = ""
-        for i in range(len(doc)):
-            page = doc.get_page(i)
-            textpage = page.get_textpage()
-            full_text += textpage.get_text_bounded() + "\n"
-            textpage.close()
-            page.close()
-        doc.close()
         
         is_cdb = "Copa do Brasil" in nome_original
         if is_cdb:
@@ -4524,72 +4545,118 @@ def parse_cbf_pdf(pdf_path, nome_original):
             legend = {"4": "Amazon Prime", "5": "Cazé TV"}
             target_ids = ["4", "5"]
         
-        lines = full_text.split("\n")
-        current_date = ""
         extracted = []
-        
-        for line in lines:
-            line = line.strip()
-            if not line: continue
-               
-            # Procura por data: dd/mm seg|ter|...
-            date_match = re.search(r'(\d{2}/\d{2})\s+(?:seg|ter|qua|qui|sex|sáb|sab|dom)', line, re.I)
-            if date_match:
-                current_date = date_match.group(1) + "/2026"
-               
-            if " x " in line:
-                # Procura por horário: hh:mm
-                time_match = re.search(r'(\d{2}:\d{2})', line)
-                if time_match:
-                    hora = time_match.group(1)
-                    
-                    # Pula se já tiver placar (jogo passado)
-                    if re.search(r'\b\d+\s+x\s+\d+\b', line): continue
-                    if re.search(r'\(\d+\)', line): continue
-                    
-                    # 🔥 REGRA CRÍTICA: Os números de transmissão (legendas) estão estritamente no final da linha
-                    m_tv = re.search(r'(?:[A-Z]{2}\s+)?([1-7](?:\s+[1-7])*)\s*$', line)
-                    if not m_tv:
-                        continue
-                    tv_col_nums = m_tv.group(1).split()
-                    relevant_nums = [n for n in tv_col_nums if n in target_ids]
-                    logging.debug(f"Linha Jogo: {line} | TV cols: {tv_col_nums} | Relevantes: {relevant_nums}")
-                    
-                    if not relevant_nums:
-                        continue
-                    
-                    tv_str = ", ".join([legend.get(n, n) for n in relevant_nums])
+        current_date = ""
 
-                    # Limpeza de nomes
-                    parts = line.split(" x ")
-                    pt1 = parts[0]
-                    # Remove hora se estiver no início do nome do time 1
-                    m_time = re.search(r'\d{2}:\d{2}', pt1)
-                    if m_time: pt1 = pt1[m_time.end():].strip()
-                    # Remove números de ID / Rodada no início
-                    pt1 = re.sub(r'^\d+\s+', '', pt1).strip()
-                    pt1 = re.sub(r'^\d+ª?\s+', '', pt1).strip()
-                    # Remove placares entre parênteses
-                    pt1 = re.sub(r'\(.*?\)', '', pt1).strip()
-                    # Remove UF (estado)
-                    pt1 = re.sub(r'\b[A-Z]{2}\b$', '', pt1).strip()
-                    pt1 = re.sub(r'\b[A-Z]{2}\b', '', pt1).strip()
-                    
-                    pt2 = parts[1]
-                    pt2 = re.sub(r'\(.*?\)', '', pt2).strip()
-                    # Remove UF e tudo que vem depois no time 2 (Estádio, Cidade, Canal)
-                    pt2 = re.sub(r'\s[A-Z]{2}\b.*$', '', pt2).strip()
-                    
-                    jogo_bruto = f"{pt1.strip()} x {pt2.strip()}"
-                    jogo_clean = prettify_match_name(jogo_bruto)
-                    
-                    extracted.append({
-                        "Camp": nome_original,  # Mantém o nome limpo aqui
-                        "Jogo": jogo_clean,
-                        "Data": current_date,
-                        "Hora": hora,
-                        "TV": tv_str
-                    })
+        # Itera página por página reconstruindo linhas por posição Y para garantir precisão
+        for page_idx in range(len(doc)):
+            page = doc.get_page(page_idx)
+            tp = page.get_textpage()
+            n_chars = tp.count_chars()
+            if n_chars == 0:
+                page.close()
+                continue
+
+            chars = []
+            for i in range(n_chars):
+                b = tp.get_charbox(i) # (left, bottom, right, top)
+                ch = tp.get_text_range(i, 1)
+                chars.append(((b[1] + b[3]) / 2, b[0], b[2], ch))
+            tp.close()
+            page.close()
+
+            chars.sort(key=lambda c: -c[0])
+            page_lines = []
+            linha_atual = []
+            y_atual = None
+            for y, x_left, x_right, ch in chars:
+                if y_atual is None or abs(y - y_atual) > 3.0:
+                    if linha_atual:
+                        linha_atual.sort(key=lambda c: c[1])
+                        s = ''
+                        for idx in range(len(linha_atual)):
+                            s += linha_atual[idx][3]
+                            if idx < len(linha_atual) - 1:
+                                gap = linha_atual[idx+1][1] - linha_atual[idx][2]
+                                if gap > 2.5 and not s.endswith(' '):
+                                    s += ' '
+                        page_lines.append(s)
+                    y_atual = y
+                    linha_atual = [(y, x_left, x_right, ch)]
+                else:
+                    linha_atual.append((y, x_left, x_right, ch))
+            if linha_atual:
+                linha_atual.sort(key=lambda c: c[1])
+                s = ''
+                for idx in range(len(linha_atual)):
+                    s += linha_atual[idx][3]
+                    if idx < len(linha_atual) - 1:
+                        gap = linha_atual[idx+1][1] - linha_atual[idx][2]
+                        if gap > 2.5 and not s.endswith(' '):
+                            s += ' '
+                page_lines.append(s)
+
+            for line in page_lines:
+                line = line.strip()
+                if not line: continue
+                   
+                # Procura por data: dd/mm seg|ter|... ou dd/mm (qua)
+                date_match = re.search(r'(\d{2}/\d{2})\s*(?:\((?:seg|ter|qua|qui|sex|sáb|sab|dom)\)|(?:seg|ter|qua|qui|sex|sáb|sab|dom))', line, re.I)
+                if date_match:
+                    current_date = date_match.group(1) + "/2026"
+                   
+                if " x " in line:
+                    # Procura por horário: hh:mm
+                    time_match = re.search(r'(\d{2}:\d{2})', line)
+                    if time_match:
+                        hora = time_match.group(1)
+                        
+                        # Pula se já tiver placar (jogo passado)
+                        if re.search(r'\b\d+\s+x\s+\d+\b', line): continue
+                        if re.search(r'\(\d+\)', line): continue
+                        
+                        # Transmissão (legendas no final da linha)
+                        m_tv = re.search(r'(?:[A-Z]{2}\s+)?([1-7](?:\s+[1-7])*)\s*$', line)
+                        tv_col_nums = m_tv.group(1).split() if m_tv else []
+                        relevant_nums = [n for n in tv_col_nums if n in target_ids]
+                        logging.debug(f"Linha Jogo: {line} | TV cols: {tv_col_nums} | Relevantes: {relevant_nums}")
+                        
+                        # Se não tiver canais alvos (ex: Prime ou Cazé), mas a plataforma CBF estiver marcada,
+                        # ou a TV ainda não foi definida pela CBF (ex: 38ª rodada), mantém o jogo como 'CBF'
+                        tv_str = ""
+                        if relevant_nums:
+                            tv_str = ", ".join([legend.get(n, n) for n in relevant_nums])
+                        elif is_selected_plat("CBF"):
+                            tv_str = "CBF"
+                        else:
+                            continue
+
+                        # Limpeza de nomes
+                        parts = line.split(" x ")
+                        pt1 = parts[0]
+                        m_time = re.search(r'\d{2}:\d{2}', pt1)
+                        if m_time: pt1 = pt1[m_time.end():].strip()
+                        pt1 = re.sub(r'^\d+\s+', '', pt1).strip()
+                        pt1 = re.sub(r'^\d+ª?\s+', '', pt1).strip()
+                        pt1 = re.sub(r'\(.*?\)', '', pt1).strip()
+                        pt1 = re.sub(r'\b[A-Z]{2}\b$', '', pt1).strip()
+                        pt1 = re.sub(r'\b[A-Z]{2}\b', '', pt1).strip()
+                        
+                        pt2 = parts[1]
+                        pt2 = re.sub(r'\(.*?\)', '', pt2).strip()
+                        pt2 = re.sub(r'\s[A-Z]{2}\b.*$', '', pt2).strip()
+                        
+                        jogo_bruto = f"{pt1.strip()} x {pt2.strip()}"
+                        jogo_clean = prettify_match_name(jogo_bruto)
+                        
+                        extracted.append({
+                            "Camp": nome_original,
+                            "Jogo": jogo_clean,
+                            "Data": current_date,
+                            "Hora": hora,
+                            "TV": tv_str
+                        })
+        doc.close()
         return extracted
     except Exception as e:
         logging.error(f"Erro no parser PDF CBF: {e}")
@@ -4683,18 +4750,9 @@ def run_eventos_dazn(url_camp, expected_camp="Mundial de Clubes FIFA"):
   
 
 MESES_PT = {
-    "jan": 1,
-    "fev": 2,
-    "mar": 3,
-    "abr": 4,
-    "mai": 5,
-    "jun": 6,
-    "jul": 7,
-    "ago": 8,
-    "set": 9,
-    "out": 10,
-    "nov": 11,
-    "dez": 12,
+    "jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6,
+    "jul": 7, "ago": 8, "set": 9, "out": 10, "nov": 11, "dez": 12,
+    "feb": 2, "apr": 4, "may": 5, "aug": 8, "sep": 9, "oct": 10, "dec": 12
 }
 
 def format_datetime(data_str, base_date=None):
@@ -4879,10 +4937,30 @@ def format_datetime(data_str, base_date=None):
                 }
 
         # =====================================================
-        # 🔵 FORMATO INGLÊS / GENÉRICO
+        # 🔵 FORMATO INGLÊS / GENÉRICO (ex: "Wed, Dec 2 7:30 PM" ou "Wed, 2/12 19:30")
         # =====================================================
+        # 1. Tenta formato literal em inglês antes de qualquer tradução (Wed, Dec 2 7:30 PM)
+        m_eng_lit = re.search(
+            r"(?:mon|tue|wed|thu|fri|sat|sun)?,?\s*([a-z]{3})\s+(\d{1,2})\s+(\d{1,2}(?::\d{2})?)\s*(am|pm)",
+            original.lower()
+        )
+        if m_eng_lit:
+            mes_str = m_eng_lit.group(1)
+            dia = int(m_eng_lit.group(2))
+            hora_raw = m_eng_lit.group(3)
+            ampm = m_eng_lit.group(4)
+            mes_num = MESES_PT.get(mes_str)
+            if mes_num:
+                if ":" not in hora_raw:
+                    hora_raw += ":00"
+                t_obj = datetime.strptime(f"{hora_raw} {ampm.upper()}", "%I:%M %p")
+                dt = datetime(now.year, mes_num, dia, t_obj.hour, t_obj.minute)
+                if dt < now - timedelta(days=15):
+                    dt = dt.replace(year=now.year + 1)
+                return {"data": dt.strftime("%d/%m/%Y"), "hora": dt.strftime("%H:%M")}
+
         data_str2 = (
-            data_str.title()
+            original.title()
             .replace("Pm", "PM")
             .replace("Am", "AM")
         )

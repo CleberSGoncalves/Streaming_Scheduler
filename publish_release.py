@@ -16,15 +16,12 @@ TAG = f"v{ver_num}" if not ver_num.startswith("v") else ver_num
 changelog = ver_data.get("changelog", f"Versão {TAG} do Streaming Scheduler")
 
 EXE_PATH = os.path.join(CWD, "dist", "Streaming_Scheduler.exe")
-if not os.path.exists(EXE_PATH):
-    print(f"[1/5] Compilando executável {TAG} com PyInstaller...")
-    res_build = subprocess.run(["pyinstaller", "Streaming_Scheduler.spec", "--noconfirm"], cwd=CWD)
-    if res_build.returncode != 0:
-        print("[ERRO FATAL] Falha na compilação do PyInstaller.")
-        sys.exit(1)
-    print(f"[SUCESSO] Compilação {TAG} concluída!")
-else:
-    print(f"[1/5] Executável {TAG} já compilado e presente em dist ({os.path.getsize(EXE_PATH)/(1024*1024):.1f} MB).")
+print(f"[1/5] Compilando executável {TAG} com PyInstaller...")
+res_build = subprocess.run(["pyinstaller", "Streaming_Scheduler.spec", "--noconfirm"], cwd=CWD)
+if res_build.returncode != 0:
+    print("[ERRO FATAL] Falha na compilação do PyInstaller.")
+    sys.exit(1)
+print(f"[SUCESSO] Compilação {TAG} concluída!")
 
 print("[2/5] Commit e Push para o GitHub...")
 subprocess.run(["git", "add", "."], cwd=CWD)
